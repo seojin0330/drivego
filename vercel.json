@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/:type(f|d|doc|sheet|slide)/:id", "destination": "/index.html" }
+  ]
+}

@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>탐구보고서 제출 폴더 열기</title>
-<meta property="og:title" content="11학년 미적분I 탐구보고서 제출">
-<meta property="og:description" content="눌러서 구글 드라이브 앱으로 제출 폴더 열기">
+<title>drivego</title>
+<meta property="og:title" content="구글 드라이브 링크 열기">
+<meta property="og:description" content="눌러서 구글 앱으로 바로 열기">
 <style>
   * { box-sizing: border-box; }
   body {
@@ -14,60 +14,146 @@
     background: #f3f5f9; color: #1f2937; padding: 24px;
   }
   .card {
-    width: 100%; max-width: 380px; background: #fff; border-radius: 20px;
+    width: 100%; max-width: 400px; background: #fff; border-radius: 20px;
     padding: 28px 22px; box-shadow: 0 4px 20px rgba(0,0,0,.06); text-align: center;
   }
   h1 { font-size: 20px; margin: 0 0 6px; }
-  p { font-size: 14px; color: #6b7280; margin: 0 0 22px; line-height: 1.5; }
-  a.btn {
-    display: block; padding: 15px; border-radius: 14px; text-decoration: none;
-    font-weight: 600; font-size: 16px; margin-bottom: 10px;
+  p { font-size: 14px; color: #6b7280; margin: 0 0 20px; line-height: 1.5; }
+  .btn {
+    display: block; width: 100%; padding: 15px; border-radius: 14px; border: 0; text-decoration: none;
+    font: inherit; font-weight: 600; font-size: 16px; margin-bottom: 10px; cursor: pointer;
   }
   .primary { background: #1a73e8; color: #fff; }
   .secondary { background: #eef2f7; color: #1f2937; }
-  .hint { font-size: 12px; color: #9ca3af; margin-top: 14px; }
+  input {
+    width: 100%; padding: 14px; border: 1px solid #d1d5db; border-radius: 12px;
+    font: inherit; font-size: 15px; margin-bottom: 10px;
+  }
+  .out {
+    word-break: break-all; background: #f3f5f9; border-radius: 12px; padding: 12px;
+    font-size: 14px; margin: 4px 0 10px; text-align: left;
+  }
+  .err { color: #dc2626; font-size: 13px; min-height: 18px; margin-bottom: 8px; }
+  .hint { font-size: 12px; color: #9ca3af; margin-top: 12px; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<div class="card">
-  <h1>탐구보고서 제출 폴더</h1>
-  <p id="msg">구글 드라이브 앱으로 여는 중…</p>
-  <a class="btn primary" id="openApp" href="#">드라이브 앱으로 열기</a>
+
+<!-- 열기 화면 -->
+<div class="card" id="openView" hidden>
+  <h1 id="openTitle">링크 열기</h1>
+  <p id="msg">앱으로 여는 중…</p>
+  <a class="btn primary" id="openApp" href="#">앱으로 열기</a>
   <a class="btn secondary" id="openWeb" href="#">웹에서 열기</a>
   <div class="hint">앱이 안 열리면 위 버튼을 눌러 주세요.</div>
 </div>
 
+<!-- 생성기 화면 -->
+<div class="card" id="makeView" hidden>
+  <h1>drivego 링크 만들기</h1>
+  <p>구글 드라이브 / 문서 / 시트 / 슬라이드 링크를 붙여 넣으세요.<br>카톡에서 눌러도 앱으로 바로 열리는 링크가 만들어져요.</p>
+  <input id="src" type="url" placeholder="https://drive.google.com/..." autocomplete="off">
+  <div class="err" id="err"></div>
+  <button class="btn primary" id="make">링크 만들기</button>
+  <div id="result" hidden>
+    <div class="out" id="outUrl"></div>
+    <button class="btn secondary" id="copy">복사하기</button>
+  </div>
+</div>
+
 <script>
-  // ▼ 폴더 ID만 바꾸면 다른 폴더에도 재사용 가능 (?id=폴더ID 로도 지정 가능)
-  var DEFAULT_ID = "1U0TaL3HTHbJRBdJmiWVRvNEkH6irjZRz";
+  // 종류별 설정: 웹 주소, 안드로이드 앱 패키지, 표시 이름
+  var TYPES = {
+    f:     { name: "드라이브 폴더",   web: function (id) { return "https://drive.google.com/drive/folders/" + id; },      pkg: "com.google.android.apps.docs" },
+    d:     { name: "드라이브 파일",   web: function (id) { return "https://drive.google.com/file/d/" + id + "/view"; },    pkg: "com.google.android.apps.docs" },
+    doc:   { name: "구글 문서",       web: function (id) { return "https://docs.google.com/document/d/" + id + "/edit"; }, pkg: "com.google.android.apps.docs.editors.docs" },
+    sheet: { name: "구글 시트",       web: function (id) { return "https://docs.google.com/spreadsheets/d/" + id + "/edit"; }, pkg: "com.google.android.apps.docs.editors.sheets" },
+    slide: { name: "구글 슬라이드",   web: function (id) { return "https://docs.google.com/presentation/d/" + id + "/edit"; }, pkg: "com.google.android.apps.docs.editors.slides" }
+  };
 
-  var params = new URLSearchParams(location.search);
-  var id = (params.get("id") || DEFAULT_ID).replace(/[^A-Za-z0-9_-]/g, "");
-  var webUrl = "https://drive.google.com/drive/folders/" + id;
+  function cleanId(s) { return (s || "").replace(/[^A-Za-z0-9_-]/g, ""); }
 
-  var ua = navigator.userAgent;
-  var isAndroid = /Android/i.test(ua);
-  var isIOS = /iPhone|iPad|iPod/i.test(ua);
-
-  var appUrl = webUrl;
-  if (isAndroid) {
-    // 브라우저를 거치지 않고 드라이브 앱에 직접 링크를 넘김
-    appUrl = "intent://drive.google.com/drive/folders/" + id +
-      "#Intent;scheme=https;package=com.google.android.apps.docs;" +
-      "S.browser_fallback_url=" + encodeURIComponent(webUrl) + ";end";
-  } else if (isIOS) {
-    // iOS 드라이브 앱 URL 스킴 (앱이 없으면 아무 일도 안 일어남 → 웹 버튼 사용)
-    appUrl = "googledrive://" + webUrl;
+  // 붙여 넣은 구글 링크 → {type, id}
+  function parseGoogleUrl(u) {
+    var rules = [
+      [/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([A-Za-z0-9_-]+)/, "f"],
+      [/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/, "d"],
+      [/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)/, "doc"],
+      [/docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)/, "sheet"],
+      [/docs\.google\.com\/presentation\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)/, "slide"],
+      [/drive\.google\.com\/open\?(?:.*&)?id=([A-Za-z0-9_-]+)/, "d"]
+    ];
+    for (var i = 0; i < rules.length; i++) {
+      var m = u.match(rules[i][0]);
+      if (m) return { type: rules[i][1], id: m[1] };
+    }
+    return null;
   }
 
-  document.getElementById("openApp").href = appUrl;
-  document.getElementById("openWeb").href = webUrl;
+  // 현재 주소 → {type, id}  (/f/ID, /doc/ID ... 또는 예전 방식 ?id=ID)
+  function parseSelf() {
+    var parts = location.pathname.split("/").filter(Boolean);
+    if (parts.length >= 2 && TYPES[parts[0]]) return { type: parts[0], id: cleanId(parts[1]) };
+    var q = new URLSearchParams(location.search);
+    if (q.get("id")) return { type: "f", id: cleanId(q.get("id")) };
+    if (q.get("u")) return parseGoogleUrl(q.get("u"));
+    return null;
+  }
 
-  // 페이지 열리자마자 자동 시도
-  setTimeout(function () { location.href = appUrl; }, 300);
-  setTimeout(function () {
-    document.getElementById("msg").textContent = "앱이 열리지 않았다면 아래 버튼을 눌러 주세요.";
-  }, 2000);
+  function showOpen(t) {
+    var cfg = TYPES[t.type];
+    var webUrl = cfg.web(t.id);
+    var ua = navigator.userAgent;
+    var appUrl = webUrl;
+
+    if (/Android/i.test(ua)) {
+      // 브라우저를 거치지 않고 앱에 직접 링크 전달
+      appUrl = "intent://" + webUrl.replace(/^https:\/\//, "") +
+        "#Intent;scheme=https;package=" + cfg.pkg + ";" +
+        "S.browser_fallback_url=" + encodeURIComponent(webUrl) + ";end";
+    } else if (/iPhone|iPad|iPod/i.test(ua) && cfg.pkg === "com.google.android.apps.docs") {
+      appUrl = "googledrive://" + webUrl;
+    }
+
+    document.getElementById("openTitle").textContent = cfg.name + " 열기";
+    document.getElementById("openApp").href = appUrl;
+    document.getElementById("openWeb").href = webUrl;
+    document.getElementById("openView").hidden = false;
+
+    setTimeout(function () { location.href = appUrl; }, 300);
+    setTimeout(function () {
+      document.getElementById("msg").textContent = "앱이 열리지 않았다면 아래 버튼을 눌러 주세요.";
+    }, 2000);
+  }
+
+  function showMake() {
+    document.getElementById("makeView").hidden = false;
+    var src = document.getElementById("src");
+    var err = document.getElementById("err");
+    var out = document.getElementById("outUrl");
+
+    function make() {
+      err.textContent = "";
+      var t = parseGoogleUrl(src.value.trim());
+      if (!t) { err.textContent = "구글 드라이브/문서/시트/슬라이드 링크가 아니에요."; return; }
+      out.textContent = location.origin + "/" + t.type + "/" + t.id;
+      document.getElementById("result").hidden = false;
+    }
+    document.getElementById("make").onclick = make;
+    src.addEventListener("keydown", function (e) { if (e.key === "Enter") make(); });
+
+    document.getElementById("copy").onclick = function () {
+      var b = this;
+      navigator.clipboard.writeText(out.textContent).then(function () {
+        b.textContent = "복사됨!";
+        setTimeout(function () { b.textContent = "복사하기"; }, 1500);
+      });
+    };
+  }
+
+  var target = parseSelf();
+  if (target && target.id) showOpen(target); else showMake();
 </script>
 </body>
 </html>
