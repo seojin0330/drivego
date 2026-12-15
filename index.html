@@ -37,6 +37,10 @@
   .hint { font-size: 12px; color: #9ca3af; margin-top: 12px; }
   [hidden] { display: none !important; }
 </style>
+<script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
 
@@ -121,7 +125,7 @@
     document.getElementById("openWeb").href = webUrl;
     document.getElementById("openView").hidden = false;
 
-    setTimeout(function () { location.href = appUrl; }, 300);
+    setTimeout(function () { location.href = appUrl; }, 700);
     setTimeout(function () {
       document.getElementById("msg").textContent = "앱이 열리지 않았다면 아래 버튼을 눌러 주세요.";
     }, 2000);
